@@ -72,6 +72,9 @@ Old rows are mapped at read time (stray repos such as `music` count toward `musi
 
 Also note the share of the week each group consumed (`hours / weekly_total`).
 
+### 3c-bis. Hours per workstream
+Run `python3 scripts/attribution.py workstreams --from {start_date} --to {end_date}` and show one table of hours per workstream (System, Building, Business, Client work, and Unassigned when above zero), with each row's share of the week and, beside it, how much of it is estimated (`workstream_estimated_hours`: rows whose project mixes workstreams and whose session recorded no tasks). Say in one line whether the time went to working on the business (Business) as much as the week intended, and compare with last week when a previous review exists.
+
 ### 3d. Session type distribution
 Across all repos, count `session` entries by `session_type`:
 - `planning`, `design`, `execution`, `review`, `maintenance`

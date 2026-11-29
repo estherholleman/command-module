@@ -25,6 +25,7 @@ Wrap-up passes `--minutes <n>` after the user has confirmed the time. In quick m
 - Use the clock's `work_start` (falling back to `start`) for `start_HH:MM`, and the current local time for `end_HH:MM`.
 - Derive session type, title and details from the conversation and write them without asking. Skip the confirmations in Steps 2 and 3 and the long-session check.
 - Still resolve an `unassigned` repo in Step 1.5, because the row cannot be filed without one.
+- Use the `--tasks T0NN,...` that wrap-up passes (the tasks this session worked on) for the row's `workstream`; see Step 4.
 - Use the `--project <ref>` that wrap-up passes (the project of the tasks it touched) for the row's `project` and `group`; see Step 1.
 
 Before any clock operation, require a nonempty ID matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`. If no valid ID is available, stop clock handling and report: "Cannot identify this conversation's clock. Supply --session-id <id> or a valid CODEX_THREAD_ID / CLAUDE_SESSION_ID. Wrap-up can still run without a clock check."
@@ -98,10 +99,10 @@ Present both for the user to confirm or edit:
 
 ### Step 4: Write CSV row
 
-Append a 13-column row to `/Users/esther/prog/missioncontrol/reports/timesheet.csv` (quote any field that holds a comma, and make sure the file ends with a newline before appending):
+Append a 14-column row to `/Users/esther/prog/missioncontrol/reports/timesheet.csv` (quote any field that holds a comma, and make sure the file ends with a newline before appending):
 
 ```
-{date},{start_HH:MM},{end_HH:MM},{repo},{cluster},{session_type},{minutes},{title},{details},clock,{session_id},{project},{group}
+{date},{start_HH:MM},{end_HH:MM},{repo},{cluster},{session_type},{minutes},{title},{details},clock,{session_id},{project},{group},{workstream}
 ```
 
 Where:
@@ -111,12 +112,13 @@ Where:
 - `minutes` is the calculated elapsed time
 - `session_id` is the resolved `clock_session_id`
 - `project` is the qualified project folder ref (for example `portfolio:T020`), empty when unknown; `group` is the group key (for example `idea-greenhouse`), empty when only the cluster is known
+- `workstream` is `system`, `building`, `business` or `client`: the workstream of the tasks this session worked on, from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `workstream` field). Leave it empty when the session touched no task; the reports then derive it at read time ("Hours by workstream" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`).
 
 The file's header line still lists 11 columns; older rows stay as they are, and readers pad them and map them at read time.
 
-**If the CSV does not exist**, create it with the 13-column header first:
+**If the CSV does not exist**, create it with the 14-column header first:
 ```
-date,start,end,repo,cluster,session_type,minutes,title,details,source,session_id,project,group
+date,start,end,repo,cluster,session_type,minutes,title,details,source,session_id,project,group,workstream
 ```
 
 ### Step 5: Write history.jsonl entry
