@@ -77,6 +77,16 @@ Scan the conversation for tasks worked on, status changes, and any uncaptured wo
 
 Before creating any task, look through the repo's open tasks and its tasks updated in the last 30 days (from the index read in Step 2), and the tasks in the folder where the new task would go (`python3 /Users/esther/prog/missioncontrol/scripts/tree_outline.py --project "<title>"` lists them). When the new item is an update of an existing task, update that task instead of creating a duplicate: change its title, description or status where needed and append a dated note to its file, then say in the report which task was updated and why. Never ask about this. When it is unclear whether the item duplicates an existing task, create the new task and name the possible duplicate in the report. The rule is "Check for an existing task first" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
 
+### Step 3.6: Link every starter prompt and every leftover to a task
+
+Every starter prompt this conversation wrote (a file in some repo's `docs/prompts/`), and every piece of work it left for later without a prompt, such as a clean-up of problems the session created, ends this wrap-up as a task. Esther cannot tell from a prompt which task it belongs to, and a prompt without a task gets lost. For each one:
+
+- When an open task already is this work (Step 3.5), set its follow-up fields. Otherwise create a task in the repo the work belongs to, with status `todo`, and place it (Step 4.1).
+- The follow-up fields, in the frontmatter and the index entry alike: `starter_prompt` (the prompt's path, absolute or relative to the code repo's root), `start_in` (the absolute folder to open the conversation in, only when it is not the repo's root, for example a worktree), `model` and `effort` (what the next conversation should start with: the prompt's own choice, else `opus` with `high` for orchestration, design or open diagnosis, and `opus` with `medium` for a well-defined build from a written plan), and `follows` (the qualified ref `<repo>:T0NN` of the task the work came out of, usually the task this session worked on).
+- A prompt that replaces an earlier prompt of the same series moves the task's `starter_prompt` to the new file, so one task holds one current prompt.
+
+The dashboard's Follow-ups tab lists these tasks with the line to paste. The fields and the rule are in "Follow-up sessions" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
+
 ### Step 4: Update tracking files
 
 Two rules come first, because other sessions write the same files while this one runs:
@@ -128,5 +138,6 @@ Show a brief summary of what was updated, starting with the logged time entry (m
 - **Only this conversation's clock is in scope.** Sibling sessions' clock files in `.active-clocks/` are owned by their conversations.
 - **Ask only about time.** Session type, title and details are derived, not confirmed; the user can correct them afterwards or in the evening reconcile.
 - **Update instead of duplicating, without asking.** A new item that updates an existing task changes that task; when unsure, create the task and mention the possible duplicate.
+- **No prompt and no leftover without a task.** Step 3.6 links each one to an existing task or a new one, without asking.
 - **Placement never asks.** Each new task is placed from its content and the session's context, or left in the Finder inbox when no folder fits with confidence. Folders are never created by the wrap-up.
 - **Session IDs are optional for wrap-up.** A skipped clock check must be reported, but it does not block tracking updates, repo-specific steps, or commits.

@@ -105,6 +105,8 @@ git rev-parse --show-toplevel && date +%F
 
 **Write the file.** On write failure (permission denied, disk full, read-only filesystem), surface the error verbatim and the resolved target path so the user can act. Do not silently swallow.
 
+**Link the prompt to a task in the same step.** Every prompt belongs to a task, because Esther cannot tell from a prompt alone which task it serves or whether its work was done. Find the open task in `/Users/esther/prog/missioncontrol/tracking/<repo>/tasks/index.json` that this prompt continues; when none exists, create one there with status `todo` and place it in the tree, following "Placing tasks in the tree" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`. On that task set, in the frontmatter and the index entry alike: `starter_prompt` (the prompt's path relative to the repo root), `start_in` (only when the conversation should open somewhere other than the repo root, such as a worktree), `model` and `effort` for the next conversation (`opus` with `high` for orchestration, design or open diagnosis, `opus` with `medium` for a well-defined build from a written plan, unless the user or the prompt chose otherwise), and `follows` (the qualified ref `<repo>:T0NN` of the task this conversation worked on). Append the matching `task_updated` or `task_created` line to the repo's `history.jsonl`. The fields are described under "Follow-up sessions" in the same protocol, and the dashboard's Follow-ups tab then lists the task with its paste line. If tracking cannot be written, say so in the closing summary instead of skipping silently.
+
 **Display the result.** Print the resolved path and the full prompt content in chat using the closing template below.
 
 ## Closing
@@ -120,7 +122,10 @@ Prompt written to <resolved-path>.
 
 ---
 
-Paste into a fresh conversation when ready.
+Linked to <repo>:T0NN (<new task | existing task>), start with <model> at <effort> effort in <folder>.
+
+Paste into a fresh conversation when ready:
+Read <absolute path of the prompt> and continue from its next step. This conversation works on <repo>:T0NN: set it to in progress when you start and complete it at wrap-up. Act as an orchestrator, and use cheaper subagents for building when tasks are well defined.
 ```
 
 ## Calling from another skill
