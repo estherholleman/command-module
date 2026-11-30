@@ -137,9 +137,6 @@ def main():
     engine = engine_for(clock)
     credit = getattr(engine, "gap_credit", gap_credit)
     paused_fn = getattr(engine, "paused_since", paused_since)
-    if mark:
-        mark_wrap(clock, args[0], engine, now)
-
     paused_at = parse(clock.get("paused_at"))
     end = min(paused_at, now) if paused_at else now
 
@@ -165,6 +162,11 @@ def main():
     candidates = [t for t in (window_start, first) if t]
     window_start = min(candidates) if candidates else end
     suggested = clock_minutes if paused_fn(clock, since) else max(clock_minutes, transcript_minutes)
+    # Stamp wrap_started_at only when there is something to log: a wrap that logs
+    # nothing (no clock minutes, no transcript minutes) never reaches /co's clock-out,
+    # and its stamp would then block a dashboard Stop for 20 minutes.
+    if mark and (clock_minutes > 0 or transcript_minutes > 0):
+        mark_wrap(clock, args[0], engine, now)
     print(json.dumps({
         "repo": clock.get("repo"),
         "date": clock.get("date"),

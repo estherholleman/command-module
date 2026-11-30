@@ -137,11 +137,13 @@ Append a session entry to `/Users/esther/prog/missioncontrol/tracking/{repo}/his
 {"type": "session", "date": "{date}", "timestamp": "{start_iso}", "session_type": "{session_type}", "topic": "{title}", "summary": "{details}", "duration_hours": {minutes/60 rounded to 2 decimals}}
 ```
 
-### Step 6: Delete this session's clock file only
+### Step 6: Clock this session out
 
 ```bash
-rm -f "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
+/usr/bin/python3 /Users/esther/.claude/hooks/clock-control.py clock-out "${clock_session_id}"
 ```
+
+This removes this session's clock file under the clock lock and leaves a short-lived marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks. Never use `rm -f` on the clock file.
 
 Other sessions' clock files in the same directory must remain untouched.
 
@@ -167,4 +169,4 @@ Report to the user:
 - **Always confirm** session_type, title, and details before writing, except in quick mode, where wrap-up has already confirmed the time and nothing else is asked.
 - **Use the estimator's `end`** for the end timestamp (the current local time, or the pause moment).
 - **Write to both CSV and history.jsonl** — CSV is the primary database, JSONL maintains backward compatibility.
-- **Delete this session's clock file only after successfully writing** the CSV row.
+- **Clock out only after successfully writing** the CSV row.
