@@ -143,7 +143,7 @@ Append a session entry to `/Users/esther/prog/missioncontrol/tracking/{repo}/his
 /usr/bin/python3 /Users/esther/.claude/hooks/clock-control.py clock-out "${clock_session_id}"
 ```
 
-This removes this session's clock file under the clock lock and leaves a short-lived marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks. Never use `rm -f` on the clock file.
+This removes this session's clock file under the clock lock and leaves a short-lived marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks. Never use `rm -f` on the clock file. When the automatic idle-wrap instruction tells you to pass `--rearm`, add it to this command, so the clock is replaced by a fresh one that starts from the user's new message instead of leaving a marker.
 
 Other sessions' clock files in the same directory must remain untouched.
 
