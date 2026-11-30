@@ -21,8 +21,8 @@ Resolve `clock_session_id` once: use an explicit `--session-id <id>` or the ID t
 
 Wrap-up passes `--minutes <n>` after the user has confirmed the time. In quick mode:
 
-- Use `<n>` as `minutes` instead of computing elapsed time.
-- Use the clock's `work_start` (falling back to `start`) for `start_HH:MM`, and the current local time for `end_HH:MM`.
+- Use `<n>` as `minutes` instead of the estimator's `suggested_minutes`.
+- Take `start_HH:MM` and `end_HH:MM` from the estimator's `start` and `end` (Step 1), so a paused clock's row ends at the pause.
 - Derive session type, title and details from the conversation and write them without asking. Skip the confirmations in Steps 2 and 3 and the long-session check.
 - Still resolve an `unassigned` repo in Step 1.5, because the row cannot be filed without one.
 - Use the `--tasks T0NN,...` that wrap-up passes (the tasks this session worked on) for the row's `workstream`; see Step 4.
@@ -46,7 +46,13 @@ cat "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_i
   > No clock file at `/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json` for this session. It may already have been closed, or this host may not have created one. Run `/ci --session-id <resolved-id>` to start a new clock if you want to log this session.
   
   Then stop.
-- **If it exists**: extract `repo`, `cluster`, `project`, `group`, `start`, `date`, `session_id`. Calculate elapsed minutes (current time minus start).
+- **If it exists**: extract `repo`, `cluster`, `project`, `group`, `date`, `session_id`. Then run the estimator, which also stamps `wrap_started_at` so a dashboard Stop cannot write a second row meanwhile:
+
+  ```bash
+  python3 /Users/esther/prog/command-module/plugins/command-module/skills/wrap-up/scripts/suggest-minutes.py --mark-wrap "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
+  ```
+
+  Use its `suggested_minutes` as `minutes` (unless `--minutes` was given), and its `start` and `end` as `start_HH:MM` and `end_HH:MM`. Do not compute "now minus start": a pause moves `start`, and `accrued_seconds` holds the time before it.
   Normalize every timestamp to local-naive time before arithmetic: parse ISO
   (`Z` becomes `+00:00`), convert any aware value with `astimezone()`, then remove
   `tzinfo`; leave already-naive local values unchanged. Compare with
@@ -107,9 +113,9 @@ Append a 14-column row to `/Users/esther/prog/missioncontrol/reports/timesheet.c
 
 Where:
 - `date` is from the clock file
-- `start_HH:MM` is extracted from the clock's `start` timestamp
-- `end_HH:MM` is the current local time
-- `minutes` is the calculated elapsed time
+- `start_HH:MM` is the estimator's `start`
+- `end_HH:MM` is the estimator's `end` (the current local time, or the pause moment when the clock is paused)
+- `minutes` is the estimator's `suggested_minutes`, or the `--minutes` value
 - `session_id` is the resolved `clock_session_id`
 - `project` is the qualified project folder ref (for example `portfolio:T020`), empty when unknown; `group` is the group key (for example `idea-greenhouse`), empty when only the cluster is known
 - `workstream` is `system`, `building`, `business` or `client`: the workstream of the tasks this session worked on, from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `workstream` field). Leave it empty when the session touched no task; the reports then derive it at read time ("Hours by workstream" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`).
@@ -134,7 +140,7 @@ Append a session entry to `/Users/esther/prog/missioncontrol/tracking/{repo}/his
 ### Step 6: Delete this session's clock file only
 
 ```bash
-rm "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
+rm -f "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
 ```
 
 Other sessions' clock files in the same directory must remain untouched.
@@ -159,6 +165,6 @@ Report to the user:
 
 - **Fail loud, never silent.** Missing or invalid session IDs must surface the guidance above; a missing clock file must name the resolved absolute path. Never respond with a generic "no active clock" — that was the silent-miss bug.
 - **Always confirm** session_type, title, and details before writing, except in quick mode, where wrap-up has already confirmed the time and nothing else is asked.
-- **Use current local time** for the end timestamp.
+- **Use the estimator's `end`** for the end timestamp (the current local time, or the pause moment).
 - **Write to both CSV and history.jsonl** — CSV is the primary database, JSONL maintains backward compatibility.
 - **Delete this session's clock file only after successfully writing** the CSV row.

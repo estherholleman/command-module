@@ -41,12 +41,12 @@ Skip this step when clock checking is disabled or no valid ID was resolved.
 Before reading anything else, run the estimator on this session's clock file:
 
 ```bash
-python3 scripts/suggest-minutes.py "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
+python3 scripts/suggest-minutes.py --mark-wrap "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
 ```
 
 If the clock file does not exist, skip to Step 2 and mention the skipped clock-out in the report. If the clock never started (`clock_minutes` and `transcript_minutes` are both 0), skip the time entry the same way.
 
-The script prints `suggested_minutes`, which is the larger of the honest clock (main-thread activity, with pauses counted by the clock's gap rule: up to 60 minutes in full, longer ones minus the stretches the display was off) and the engaged time in the main transcript plus its subagent transcripts. It also prints `span_minutes`, the whole window from `start` to now including pauses.
+The script prints `suggested_minutes`, which is the larger of the honest clock (main-thread activity, with pauses counted by the clock's gap rule: up to 60 minutes in full, longer ones minus the stretches the display was off) and the engaged time in the main transcript plus its subagent transcripts. When the clock was paused in this window, `suggested_minutes` is the clock alone, because the transcript would bill the paused stretch. While the clock is paused, `end` is the pause moment. It also prints `span_minutes`, the whole window from `start` to `end` including pauses. The `--mark-wrap` flag stamps `wrap_started_at` on the clock, so a dashboard Stop refuses while this wrap-up runs and the two can never both write a row.
 
 Ask one question with the platform's blocking question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user` in Gemini):
 
