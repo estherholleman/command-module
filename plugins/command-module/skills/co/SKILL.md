@@ -22,11 +22,11 @@ Resolve `clock_session_id` once: use an explicit `--session-id <id>` or the ID t
 Wrap-up passes `--minutes <n>` after the user has confirmed the time. In quick mode:
 
 - Use `<n>` as `minutes` instead of the estimator's `suggested_minutes`.
-- Take `start_HH:MM` and `end_HH:MM` from the estimator's `start` and `end` (Step 1), so a paused clock's row ends at the pause.
+- Take `start_HH:MM` and `end_HH:MM` from the estimator's `start` and `end` (Step 1), so a paused clock's row ends at the pause, or from `--start` and `--end` when wrap-up passes them.
 - Derive session type, title and details from the conversation and write them without asking. Skip the confirmations in Steps 2 and 3 and the long-session check.
 - Still resolve an `unassigned` repo in Step 1.5, because the row cannot be filed without one.
 - Use the `--tasks T0NN,...` that wrap-up passes (the tasks this session worked on) for the row's `workstream` and pass them on to the clock-out command; see Step 4.
-- When wrap-up passes `--auto` (an automatic wrap, where nobody answers questions), run the estimator in Step 1 with `--auto` as well, so its `start` and `end` stop at the burst end, add `--source auto-wrap` to the clock-out command in Step 4, and ask nothing in Step 1.5: an `unassigned` repo is written as unassigned and named in the report.
+- When wrap-up passes `--auto` (an automatic wrap, where nobody answers questions), it also passes `--start HH:MM --end HH:MM` from its own Step 1 estimate. Do not run the estimator again: the wrap turn's own tool calls have moved the clock by then, so a second estimate would stretch the row into the quiet wait before the wrap. Use the passed `--minutes`, `--start` and `--end` as they are, read only `repo`, `cluster`, `project`, `group` and `date` from the clock file, add `--source auto-wrap` to the clock-out command in Step 4, and ask nothing in Step 1.5: an `unassigned` repo is written as unassigned and named in the report.
 - Use the `--project <ref>` that wrap-up passes (the project of the tasks it touched) for the row's `project` and `group`; see Step 1.
 
 Before any clock operation, require a nonempty ID matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`. If no valid ID is available, stop clock handling and report: "Cannot identify this conversation's clock. Supply --session-id <id> or a valid CODEX_THREAD_ID / CLAUDE_SESSION_ID. Wrap-up can still run without a clock check."
@@ -131,7 +131,13 @@ Quote every value with the shell quoting it needs; a title or details text with 
 
 The command prints one JSON object. On `"ok": true` it wrote the row (with `session_id` set to the resolved ID), wrote the history entry (skipped by itself when `repo` is `unassigned` or has no tracking directory), removed this session's clock and left a marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks and touches no other session's clock.
 
-On `"ok": false` nothing was written. When the error says the conversation has no clock, a SessionEnd or a dashboard Stop already logged this session; report that and stop. For any other error, report it verbatim; the clock is left as it was.
+The command never writes the same row twice. Its `reason` field says why it wrote nothing; report the case it names and stop:
+
+- `"reason": "already-logged"` (with `"ok": true` and `"logged": false`): this session's row for this window is already in the timesheet, because this clock-out already ran. Nothing more is needed.
+- `"reason": "before-clock"`: the row ends before the conversation's current clock was opened, so its time was already logged and a fresh clock has started since.
+- `"reason": "no-clock"`: there is no clock and no row for this window. The session was already clocked out, or a SessionEnd or dashboard Stop logged it with its own times.
+
+On any other `"ok": false`, nothing was written and the clock is left as it was; report the error verbatim.
 
 ### Step 5: Confirm
 

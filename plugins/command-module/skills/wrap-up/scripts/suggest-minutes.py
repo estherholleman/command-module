@@ -8,7 +8,9 @@ while this wrap-up runs (a failure to stamp is noted on stderr and never fails t
 
 --auto is for an automatic wrap (the idle watcher's WRAP-NOW turn, or the return hook's
 late wrap), where nobody answers the time question. The window then ends at the burst
-end (the clock's `last_activity`, or the pause moment when that is earlier), so the
+end: the `auto_wrap_burst` the watcher or the return hook stamped when it triggered the
+wrap (which the wrap turn's own tool calls cannot move), else the clock's
+`last_activity`, or the pause moment when that is earlier. So the
 quiet wait before the automatic wrap and the wrap turn itself are never billed, and the
 output carries "auto": true. The wrap-up logs `suggested_minutes` as it stands.
 
@@ -175,15 +177,23 @@ def main():
     clip = getattr(engine, "clipped_engaged_seconds", clipped_engaged_seconds)
     paused_at = parse(clock.get("paused_at"))
     end = min(paused_at, now) if paused_at else now
+    burst = clock.get("auto_wrap_burst") if auto else None
+    burst_end = parse((burst or {}).get("end")) if isinstance(burst, dict) else None
     if auto:
         # An automatic wrap logs the ended burst only: its window stops at the burst end.
-        burst_end = parse(clock.get("last_activity")) or parse(clock.get("burst_end"))
-        if burst_end is not None:
-            end = min(end, burst_end)
+        # The watcher or the return hook stamped that burst (`auto_wrap_burst`) before the
+        # wrap turn's own tool calls moved `start` and `last_activity`; without the stamp,
+        # the clock's `last_activity` is the burst end.
+        fallback_end = burst_end or parse(clock.get("last_activity")) or parse(clock.get("burst_end"))
+        if fallback_end is not None:
+            end = min(end, fallback_end)
 
     clock_minutes = 0
     window_start = None
-    if clock.get("start"):
+    if burst_end is not None:
+        clock_minutes = int(int(burst.get("clock_seconds") or 0) / 60)
+        window_start = parse(burst.get("work_start")) or burst_end
+    elif clock.get("start"):
         start = parse(clock["start"])
         last = parse(clock.get("last_activity")) or start
         open_secs = max(0.0, (min(last, end) - start).total_seconds())
