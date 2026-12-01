@@ -1,25 +1,34 @@
 #!/usr/bin/env python3
 """Suggest the minutes to log for this session's clock at wrap-up.
 
-Usage: suggest-minutes.py [--mark-wrap] <clock-file>
+Usage: suggest-minutes.py [--mark-wrap] [--auto] <clock-file>
 
 --mark-wrap also stamps wrap_started_at = now on the clock, so a dashboard Stop refuses
 while this wrap-up runs (a failure to stamp is noted on stderr and never fails the estimate).
 
+--auto is for an automatic wrap (the idle watcher's WRAP-NOW turn, or the return hook's
+late wrap), where nobody answers the time question. The window then ends at the burst
+end (the clock's `last_activity`, or the pause moment when that is earlier), so the
+quiet wait before the automatic wrap and the wrap turn itself are never billed, and the
+output carries "auto": true. The wrap-up logs `suggested_minutes` as it stands.
+
 Prints one JSON object:
   clock_minutes      honest-clock minutes (accrued_seconds + open sub-span), main thread only
-  transcript_minutes engaged minutes from the main transcript AND its subagent transcripts
-  span_minutes       wall-clock minutes from window start to now (upper bound, includes idle)
-  suggested_minutes  max(clock_minutes, transcript_minutes); the clock alone when the clock
-                     was paused in this window (the transcript would bill the paused stretch)
+  transcript_minutes engaged minutes from the main transcript AND its subagent transcripts,
+                     with every recorded pause clipped out of the gaps between moments
+  span_minutes       wall-clock minutes from window start to end (upper bound, includes idle)
+  suggested_minutes  max(clock_minutes, transcript_minutes)
   start / end        HH:MM of the suggested window, date = clock date; while the clock is
                      paused, end and the end of span_minutes are the pause moment
+  auto               true with --auto
 
 The honest clock only advances on main-thread tools and turns, so long subagent or
 background runs leave it quiet. Subagent transcripts (<session>/subagents/*.jsonl next to
 the main transcript) carry timestamps for that work. Gaps between moments count by the
 clock hooks' gap rule (~/.claude/hooks/_clock_shared.py: up to the wrap window in full,
 longer ones minus the stretches the display was off); without the hooks, by the window alone.
+A pause (the clock's `pauses` list and an open `paused_at`) is cut out of every gap, so
+the activity before and after a pause counts and the paused stretch counts nothing.
 """
 
 import importlib.util
@@ -32,22 +41,45 @@ IDLE_GAP_SECONDS = 60 * 60
 
 try:
     sys.path.insert(0, str(Path.home() / ".claude" / "hooks"))
-    from _clock_shared import gap_credit, paused_since
+    from _clock_shared import gap_credit, pause_intervals, in_pause, clipped_engaged_seconds
 except Exception:
     def gap_credit(a, b):
         gap = (b - a).total_seconds()
         return gap if 0 < gap <= IDLE_GAP_SECONDS else 0.0
 
-    def paused_since(clock, since):
-        if clock.get("paused_at"):
-            return True
-        for _start, end in clock.get("pauses") or []:
+    def pause_intervals(clock):
+        out = []
+        for item in clock.get("pauses") or []:
             try:
-                if since is None or datetime.fromisoformat(end) >= since:
-                    return True
+                start, end = parse(item[0]), parse(item[1])
             except Exception:
-                return True
-        return False
+                continue
+            if start is not None and end is not None and end > start:
+                out.append((start, end))
+        open_at = parse(clock.get("paused_at"))
+        if open_at is not None:
+            out.append((open_at, datetime.max))
+        return sorted(out)
+
+    def in_pause(dt, pauses):
+        return any(start < dt < end for start, end in pauses)
+
+    def clipped_engaged_seconds(times, pauses, credit=None):
+        credit = credit or gap_credit
+        total = 0.0
+        for a, b in zip(times, times[1:]):
+            cur = a
+            for start, end in pauses:
+                if end <= cur or start >= b:
+                    continue
+                if start > cur:
+                    total += credit(cur, start)
+                cur = max(cur, end)
+                if cur >= b:
+                    break
+            if cur < b:
+                total += credit(cur, b)
+        return total
 
 
 def engine_for(clock):
@@ -114,21 +146,25 @@ def transcript_times(path, since, now):
     return times
 
 
-def engaged(times, credit=None):
-    """Sum of the gaps between consecutive moments, each counted by gap_credit."""
-    if len(times) < 2:
-        return 0, None, None
+def engaged(times, credit=None, pauses=(), clip=None):
+    """Sum of the gaps between consecutive moments, each counted by gap_credit, with
+    every pause clipped out (`clip` is the engine's clipped_engaged_seconds). Returns
+    (minutes, first, last) where first and last are the moments outside the pauses."""
     times = sorted(times)
-    total = sum((credit or gap_credit)(a, b) for a, b in zip(times, times[1:]))
-    return int(total / 60), times[0], times[-1]
+    outside = [t for t in times if not in_pause(t, pauses)]
+    if len(times) < 2 or not outside:
+        return 0, None, None
+    total = (clip or clipped_engaged_seconds)(times, list(pauses), credit or gap_credit)
+    return int(total / 60), outside[0], outside[-1]
 
 
 def main():
     args = sys.argv[1:]
     mark = "--mark-wrap" in args
-    args = [a for a in args if a != "--mark-wrap"]
+    auto = "--auto" in args
+    args = [a for a in args if a not in ("--mark-wrap", "--auto")]
     if len(args) != 1:
-        sys.exit("usage: suggest-minutes.py [--mark-wrap] <clock-file>")
+        sys.exit("usage: suggest-minutes.py [--mark-wrap] [--auto] <clock-file>")
     try:
         clock = json.loads(Path(args[0]).read_text())
     except (OSError, ValueError) as exc:
@@ -136,9 +172,14 @@ def main():
     now = datetime.now()
     engine = engine_for(clock)
     credit = getattr(engine, "gap_credit", gap_credit)
-    paused_fn = getattr(engine, "paused_since", paused_since)
+    clip = getattr(engine, "clipped_engaged_seconds", clipped_engaged_seconds)
     paused_at = parse(clock.get("paused_at"))
     end = min(paused_at, now) if paused_at else now
+    if auto:
+        # An automatic wrap logs the ended burst only: its window stops at the burst end.
+        burst_end = parse(clock.get("last_activity")) or parse(clock.get("burst_end"))
+        if burst_end is not None:
+            end = min(end, burst_end)
 
     clock_minutes = 0
     window_start = None
@@ -157,11 +198,12 @@ def main():
         subagents = Path(main_path).with_suffix("") / "subagents"
         for sub in sorted(subagents.glob("*.jsonl")) if subagents.is_dir() else []:
             times += transcript_times(sub, since, end)
-    transcript_minutes, first, _ = engaged(times, credit)
+    pauses = getattr(engine, "pause_intervals", pause_intervals)(clock)
+    transcript_minutes, first, _ = engaged(times, credit, pauses, clip)
 
     candidates = [t for t in (window_start, first) if t]
     window_start = min(candidates) if candidates else end
-    suggested = clock_minutes if paused_fn(clock, since) else max(clock_minutes, transcript_minutes)
+    suggested = max(clock_minutes, transcript_minutes)
     # Stamp wrap_started_at only when there is something to log: a wrap that logs
     # nothing (no clock minutes, no transcript minutes) never reaches /co's clock-out,
     # and its stamp would then block a dashboard Stop for 20 minutes.
@@ -176,6 +218,7 @@ def main():
         "suggested_minutes": max(1, suggested),
         "start": window_start.strftime("%H:%M"),
         "end": end.strftime("%H:%M"),
+        **({"auto": True} if auto else {}),
     }))
 
 

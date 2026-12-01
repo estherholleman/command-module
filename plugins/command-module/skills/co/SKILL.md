@@ -5,7 +5,7 @@ description: "Clock out to stop tracking time. Use when the user says 'clock out
 
 # Clock Out
 
-Stop this conversation's time clock, derive session metadata from conversation context, and write the time entry.
+Stop this conversation's time clock, derive session metadata from conversation context, and write the time entry. The row, the history entry and the clock removal happen in one locked command (Step 4).
 
 ## Context
 
@@ -25,7 +25,8 @@ Wrap-up passes `--minutes <n>` after the user has confirmed the time. In quick m
 - Take `start_HH:MM` and `end_HH:MM` from the estimator's `start` and `end` (Step 1), so a paused clock's row ends at the pause.
 - Derive session type, title and details from the conversation and write them without asking. Skip the confirmations in Steps 2 and 3 and the long-session check.
 - Still resolve an `unassigned` repo in Step 1.5, because the row cannot be filed without one.
-- Use the `--tasks T0NN,...` that wrap-up passes (the tasks this session worked on) for the row's `workstream`; see Step 4.
+- Use the `--tasks T0NN,...` that wrap-up passes (the tasks this session worked on) for the row's `workstream` and pass them on to the clock-out command; see Step 4.
+- When wrap-up passes `--auto` (an automatic wrap, where nobody answers questions), run the estimator in Step 1 with `--auto` as well, so its `start` and `end` stop at the burst end, add `--source auto-wrap` to the clock-out command in Step 4, and ask nothing in Step 1.5: an `unassigned` repo is written as unassigned and named in the report.
 - Use the `--project <ref>` that wrap-up passes (the project of the tasks it touched) for the row's `project` and `group`; see Step 1.
 
 Before any clock operation, require a nonempty ID matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`. If no valid ID is available, stop clock handling and report: "Cannot identify this conversation's clock. Supply --session-id <id> or a valid CODEX_THREAD_ID / CLAUDE_SESSION_ID. Wrap-up can still run without a clock check."
@@ -73,7 +74,7 @@ If `repo == "unassigned"` (the session ran in the home folder, a chat folder or 
 
 Offer the onboarded repos from `projects.yaml`. Use the platform's blocking question tool (Claude Code: `AskUserQuestion`; Codex: `request_user_input`; Gemini: `ask_user`). Fallback: present numbered options and wait for the user's reply.
 
-If no question tool is available or the user does not respond, write the row with `repo="unassigned"`, `group="unassigned"`, skip the history entry in Step 5, and tell the user to correct it in the evening reconcile.
+If no question tool is available or the user does not respond, write the row with `--repo unassigned --group unassigned` (the clock-out command then writes no history entry), and tell the user to correct it in the evening reconcile.
 
 ### Step 2: Derive session type
 
@@ -103,12 +104,16 @@ Present both for the user to confirm or edit:
 > **Title**: {proposed title}
 > **Details**: {proposed details}
 
-### Step 4: Write CSV row
+### Step 4: Write the row and clock out in one locked step
 
-Append a 14-column row to `/Users/esther/prog/missioncontrol/reports/timesheet.csv` (quote any field that holds a comma, and make sure the file ends with a newline before appending):
+One command writes the timesheet row and the `history.jsonl` session entry and removes this session's clock, under the clock's lock. Never append the row or the history line yourself, and never use `rm -f` on the clock file: a conversation that closes between a hand-written row and the clock removal would get a second row from the SessionEnd hook.
 
-```
-{date},{start_HH:MM},{end_HH:MM},{repo},{cluster},{session_type},{minutes},{title},{details},clock,{session_id},{project},{group},{workstream}
+```bash
+/usr/bin/python3 /Users/esther/.claude/hooks/clock-control.py clock-out "${clock_session_id}" \
+  --minutes <minutes> --start <start_HH:MM> --end <end_HH:MM> --date <date> \
+  --type <session_type> --title "<title>" --details "<details>" \
+  --repo <repo> --cluster <cluster> --project "<project>" --group "<group>" \
+  [--workstream <workstream>] [--tasks T0NN,T0MM] [--source auto-wrap] [--rearm]
 ```
 
 Where:
@@ -116,38 +121,19 @@ Where:
 - `start_HH:MM` is the estimator's `start`
 - `end_HH:MM` is the estimator's `end` (the current local time, or the pause moment when the clock is paused)
 - `minutes` is the estimator's `suggested_minutes`, or the `--minutes` value
-- `session_id` is the resolved `clock_session_id`
-- `project` is the qualified project folder ref (for example `portfolio:T020`), empty when unknown; `group` is the group key (for example `idea-greenhouse`), empty when only the cluster is known
-- `workstream` is `system`, `building`, `business` or `client`: the workstream of the tasks this session worked on, from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `workstream` field). Leave it empty when the session touched no task; the reports then derive it at read time ("Hours by workstream" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`).
+- `repo`, `cluster`, `project` and `group` are the values from Step 1 or Step 1.5. `project` is the qualified project folder ref (for example `portfolio:T020`) and may be empty; `group` is the group key (for example `idea-greenhouse`) and is empty when only the cluster is known. Leave out a flag to keep the clock's own value.
+- `workstream` is `system`, `building`, `business`, `portbase`, `revenue-management` or `personal`: the workstream of the tasks this session worked on, from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `workstream` field). Leave the flag out when the session touched no task; the reports then derive it at read time ("Hours by workstream" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`).
+- `--tasks` lists the tasks this session worked on (wrap-up passes them); they go into the history entry.
+- `--source auto-wrap` is only for an automatic wrap (wrap-up passes `--auto`). The command then adds a note to the details that the minutes were taken from the clock without asking. Every other clock-out writes source `clock`.
+- `--rearm` is only for the automatic idle-wrap instruction that tells you to pass it. The clock is then replaced by a fresh one that starts from the user's new message instead of leaving a marker.
 
-The file's header line still lists 11 columns; older rows stay as they are, and readers pad them and map them at read time.
+Quote every value with the shell quoting it needs; a title or details text with an apostrophe goes in double quotes.
 
-**If the CSV does not exist**, create it with the 14-column header first:
-```
-date,start,end,repo,cluster,session_type,minutes,title,details,source,session_id,project,group,workstream
-```
+The command prints one JSON object. On `"ok": true` it wrote the row (with `session_id` set to the resolved ID), wrote the history entry (skipped by itself when `repo` is `unassigned` or has no tracking directory), removed this session's clock and left a marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks and touches no other session's clock.
 
-### Step 5: Write history.jsonl entry
+On `"ok": false` nothing was written. When the error says the conversation has no clock, a SessionEnd or a dashboard Stop already logged this session; report that and stop. For any other error, report it verbatim; the clock is left as it was.
 
-Skip this step when `repo` is `unassigned` or `/Users/esther/prog/missioncontrol/tracking/{repo}/` does not exist: never create a new tracking directory from a clock-out.
-
-Append a session entry to `/Users/esther/prog/missioncontrol/tracking/{repo}/history.jsonl`:
-
-```json
-{"type": "session", "date": "{date}", "timestamp": "{start_iso}", "session_type": "{session_type}", "topic": "{title}", "summary": "{details}", "duration_hours": {minutes/60 rounded to 2 decimals}}
-```
-
-### Step 6: Clock this session out
-
-```bash
-/usr/bin/python3 /Users/esther/.claude/hooks/clock-control.py clock-out "${clock_session_id}"
-```
-
-This removes this session's clock file under the clock lock and leaves a short-lived marker. The marker keeps the wrap-up's own later Edit, Write and commit calls from starting a stray clock, and the next prompt you type removes it, so work after the wrap-up counts normally. The command works for Claude and Codex clocks. Never use `rm -f` on the clock file. When the automatic idle-wrap instruction tells you to pass `--rearm`, add it to this command, so the clock is replaced by a fresh one that starts from the user's new message instead of leaving a marker.
-
-Other sessions' clock files in the same directory must remain untouched.
-
-### Step 7: Confirm
+### Step 5: Confirm
 
 Report to the user:
 
@@ -158,7 +144,7 @@ Report to the user:
 ## Edge Cases
 
 - **Very short sessions (<5 min)**: Still log them. The user explicitly clocked in and out.
-- **Very long sessions (>8 hours)**: Flag it — "This session is {X} hours. Does that look right, or did you forget to clock out earlier?" If the user provides a corrected end time, use that instead of now.
+- **Very long sessions (>8 hours)**: Flag it — "This session is {X} hours. Does that look right, or did you forget to clock out earlier?" If the user provides a corrected end time, pass that as `--end` instead.
 - **Clock spans midnight**: The date stays as the clock-in date. Minutes are calculated correctly across midnight.
 - **Conversation has no useful context**: Ask the user directly for title and session_type rather than guessing.
 - **Parallel conversations**: Each conversation's resolved `clock_session_id` keys its own clock file. `/co` here only finalizes this session's clock — sibling sessions are unaffected.
@@ -168,5 +154,4 @@ Report to the user:
 - **Fail loud, never silent.** Missing or invalid session IDs must surface the guidance above; a missing clock file must name the resolved absolute path. Never respond with a generic "no active clock" — that was the silent-miss bug.
 - **Always confirm** session_type, title, and details before writing, except in quick mode, where wrap-up has already confirmed the time and nothing else is asked.
 - **Use the estimator's `end`** for the end timestamp (the current local time, or the pause moment).
-- **Write to both CSV and history.jsonl** — CSV is the primary database, JSONL maintains backward compatibility.
-- **Clock out only after successfully writing** the CSV row.
+- **Write the row only through the clock-out command** (Step 4). It writes the CSV row and the history entry and removes the clock in one locked step, so no other finalizer can add a second row.

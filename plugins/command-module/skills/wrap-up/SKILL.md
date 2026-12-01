@@ -34,6 +34,8 @@ Never infer an ID from the repo name, recent transcripts, or other clock files. 
 
 The time entry is the only thing wrap-up asks about. Everything else (clocking out, session type, title, details, tracking updates, commit) runs without confirmation.
 
+**Automatic mode.** A wrap is automatic when the hooks started it, not Esther: the turn began with the idle watcher's `WRAP-NOW` instruction, or with the return hook's `[idle-wrap trigger]` instruction in front of her new message. Both tell you to run this skill in AUTOMATIC mode. In automatic mode nothing is asked at all, including the time in Step 1, because nobody is there to answer the question and an open question would block the wrap. A wrap she started herself (`/wrap-up`, or asking for it in words) is interactive.
+
 ### Step 1: Suggest the time (first action)
 
 Skip this step when clock checking is disabled or no valid ID was resolved.
@@ -44,11 +46,15 @@ Before reading anything else, run the estimator on this session's clock file:
 python3 scripts/suggest-minutes.py --mark-wrap "/Users/esther/prog/missioncontrol/tracking/.active-clocks/${clock_session_id}.json"
 ```
 
+In automatic mode add `--auto` to that command (`suggest-minutes.py --mark-wrap --auto ...`). The window then ends at the burst end (the clock's `last_activity`, or the pause moment), so neither the quiet wait before the automatic wrap nor the wrap turn itself is billed, and the output carries `"auto": true`.
+
 If the clock file does not exist, skip to Step 2 and mention the skipped clock-out in the report. If the clock never started (`clock_minutes` and `transcript_minutes` are both 0), skip the time entry the same way.
 
-The script prints `suggested_minutes`, which is the larger of the honest clock (main-thread activity, with pauses counted by the clock's gap rule: up to 60 minutes in full, longer ones minus the stretches the display was off) and the engaged time in the main transcript plus its subagent transcripts. When the clock was paused in this window, `suggested_minutes` is the clock alone, because the transcript would bill the paused stretch. While the clock is paused, `end` is the pause moment. It also prints `span_minutes`, the whole window from `start` to `end` including pauses. The `--mark-wrap` flag stamps `wrap_started_at` on the clock, so a dashboard Stop refuses while this wrap-up runs and the two can never both write a row.
+The script prints `suggested_minutes`, which is the larger of the honest clock (main-thread activity, with quiet stretches counted by the clock's gap rule: up to 60 minutes in full, longer ones minus the stretches the display was off) and the engaged time in the main transcript plus its subagent transcripts. Every pause Esther set on the clock is cut out of the transcript's gaps, so agent work before and after a pause counts and the paused stretch counts nothing. While the clock is paused, `end` is the pause moment. It also prints `span_minutes`, the whole window from `start` to `end` including pauses. The `--mark-wrap` flag stamps `wrap_started_at` on the clock, so a dashboard Stop refuses while this wrap-up runs and the two can never both write a row.
 
-Ask one question with the platform's blocking question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user` in Gemini):
+**In automatic mode, do not ask.** Take `suggested_minutes` as the confirmed minutes and the estimator's `start` and `end` as the window, and go on to Step 2. Step 2.5 passes `--auto` to `co`, which writes the row with source `auto-wrap` and a note in its details that the minutes were taken from the clock without asking. The report in Step 6 names the minutes the same way.
+
+**In an interactive wrap,** ask one question with the platform's blocking question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user` in Gemini):
 
 - Question: "Log **{suggested_minutes} min** on **{repo}** ({start}–{end})?"
 - Options: "{suggested_minutes} min (suggested)", and "{span_minutes} min (whole window, incl. pauses)" when `span_minutes` is more than 15 minutes higher. The user types any other number through the free-text option.
@@ -67,7 +73,7 @@ Read these in parallel:
 
 Skip this step when Step 1 was skipped.
 
-Run the `co` skill flow with `--session-id <resolved-id> --minutes <confirmed-minutes>`, plus `--project <ref>` when the session touched tasks: get the ref from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `project` field, the project folder most of those tasks sit under; omit the flag when it is empty). That explicit project is the high-trust path for hours per project and group. Pass `--tasks T0NN,T0MM` as well, so `co` writes the row's `workstream` from the same command's `workstream` field. The row must also carry a real title: the session's main accomplishment in one line, never a placeholder. With `--minutes`, `co` derives session type, title and details from the conversation and writes them without asking, writes the CSV row (with `session_id` set to the resolved ID) and the `history.jsonl` entry with `tasks` listing the tasks this session worked on, and clocks this session out (`clock-control.py clock-out`, which removes only this session's clock file). Treat this as the session entry for Step 4, so `history.jsonl` gets one session entry, not two.
+Run the `co` skill flow with `--session-id <resolved-id> --minutes <confirmed-minutes>` (plus `--auto` in automatic mode), plus `--project <ref>` when the session touched tasks: get the ref from `python3 /Users/esther/prog/missioncontrol/scripts/attribution.py resolve --repo <repo> --tasks T0NN,T0MM` (its `project` field, the project folder most of those tasks sit under; omit the flag when it is empty). That explicit project is the high-trust path for hours per project and group. Pass `--tasks T0NN,T0MM` as well, so `co` writes the row's `workstream` from the same command's `workstream` field. The row must also carry a real title: the session's main accomplishment in one line, never a placeholder. With `--minutes`, `co` derives session type, title and details from the conversation and writes them without asking, writes the CSV row (with `session_id` set to the resolved ID) and the `history.jsonl` entry with `tasks` listing the tasks this session worked on, and clocks this session out. `co` does all three with one `clock-control.py clock-out` command that writes the row and the history entry and removes only this session's clock under the clock's lock, so a SessionEnd in between cannot add a second row. Treat this as the session entry for Step 4, so `history.jsonl` gets one session entry, not two.
 
 ### Step 3: Identify changes
 
@@ -136,7 +142,7 @@ Show a brief summary of what was updated, starting with the logged time entry (m
 ## Rules
 
 - **Only this conversation's clock is in scope.** Sibling sessions' clock files in `.active-clocks/` are owned by their conversations.
-- **Ask only about time.** Session type, title and details are derived, not confirmed; the user can correct them afterwards or in the evening reconcile.
+- **Ask only about time, and in automatic mode not even that.** Session type, title and details are derived, not confirmed; the user can correct them afterwards or in the evening reconcile. An automatic wrap takes the clock's own suggestion and says so in the row.
 - **Update instead of duplicating, without asking.** A new item that updates an existing task changes that task; when unsure, create the task and mention the possible duplicate.
 - **No prompt and no leftover without a task.** Step 3.6 links each one to an existing task or a new one, without asking.
 - **Placement never asks.** Each new task is placed from its content and the session's context, or left in the Finder inbox when no folder fits with confidence. Folders are never created by the wrap-up.
