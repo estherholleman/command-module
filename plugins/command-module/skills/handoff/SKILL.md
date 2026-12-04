@@ -28,6 +28,7 @@ While reading the transcript, also collect the raw material the prompt will need
 - What the natural next step is
 - File paths the next conversation must read (use only paths visible verbatim in the transcript -- no invented paths)
 - Any non-goals or out-of-scope items the user explicitly named
+- Which claims about the work were measured in this conversation and which were inferred (from an error message, a name, a count of something else). Check an inference now when that takes about ten minutes with tools already at hand, and record the result as measured.
 
 **Ask-vs-infer threshold.** Ask the user to supply topic and next-action via the platform's blocking question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user` in Gemini; chat fallback otherwise) when **any** of the following hold:
 1. Fewer than 2 prior user turns in the conversation.
@@ -59,6 +60,10 @@ Run `/<next-skill>` with this context: (or "What to do" header for non-skill han
 - <bullet with strategic context, decisions, or constraints>
 - <additional bullets as needed -- keep tight>
 
+## Inferred, not yet checked (optional)
+
+- <claim, what it rests on, and the check that settles it>
+
 ## Out of scope (optional)
 
 - <non-goals when scope could drift>
@@ -69,6 +74,7 @@ Run `/<next-skill>` with this context: (or "What to do" header for non-skill han
 - The "Run `/<skill>` with this context" line is for handoffs into a known skill; use a "What to do" header instead when the next conversation is freeform.
 - Include "Origin / requirements doc" only when the transcript shows one. Omit the section otherwise.
 - Include "Out of scope" only when scope could plausibly drift. Omit otherwise.
+- "Key context" holds only what was measured or decided. An inference goes under "Inferred, not yet checked" with what it rests on, and it never sets the title, the goal or the done-when; write those so they hold whichever way it turns out. When an inference is load-bearing and could not be checked cheaply, make its check the first step of "What to do", with a stop rule: if it is false, rewrite the task and this prompt before building.
 - Aim for 15-30 lines of prompt body. If the brief grows past that, the source conversation is leaking too much context -- the new conversation does not need everything, only what is load-bearing.
 
 ## Phase 1.5 -- Confirm

@@ -60,3 +60,4 @@ End with one line naming any work that was not given a prompt and why (for examp
 - **Never ask.** The prompts, the task links and the order are derived from the conversation and the tracking data. Esther corrects them afterwards if needed.
 - **One current prompt per task.** Update a prompt in place, or move the task to the new file; never leave two prompts for one task.
 - **Absolute paths in the paste lines,** so they work from any folder.
+- **Measured apart from inferred.** Follow the handoff skill's rule: an inference sits under "Inferred, not yet checked", never sets a task's title or done-when, and is checked before the prompt is written when that takes about ten minutes.
