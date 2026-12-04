@@ -79,6 +79,17 @@ Run the `co` skill flow with `--session-id <resolved-id> --minutes <confirmed-mi
 
 Scan the conversation for tasks worked on, status changes, and any uncaptured work. If there are uncaptured items, note them in the summary rather than blocking for confirmation.
 
+### Step 3.2: Sweep for loose ends
+
+Esther should never have to ask "are there any loose ends?". Go through the whole conversation and the working state once, and list everything that is not finished:
+
+- work the conversation said it would do and did not do, and questions Esther asked that got no answer;
+- tests that failed, were skipped or were never run after the last change, and reviews that were planned but not run;
+- uncommitted or unpushed changes in every repo the session touched, not only the current one, and worktrees, branches or background processes the session started and left behind;
+- decisions that are still open, and findings that contradict a document, plan, prompt or task written earlier.
+
+Handle each loose end without asking. Finish it now when it is a small mechanical step, such as a commit, a one-line fix to a file the session wrote, or removing a worktree whose branch is merged. Otherwise record it: a leftover becomes a task in Step 3.6, and a finding that changes earlier work goes to Step 3.7. Keep the list with what happened to each item for the report in Step 6. When the sweep finds nothing, the report says so in one line.
+
 ### Step 3.5: Check for an existing task before creating one
 
 Before creating any task, look through the repo's open tasks and its tasks updated in the last 30 days (from the index read in Step 2), and the tasks in the folder where the new task would go (`python3 /Users/esther/prog/missioncontrol/scripts/tree_outline.py --project "<title>"` lists them). When the new item is an update of an existing task, update that task instead of creating a duplicate: change its title, description or status where needed and append a dated note to its file, then say in the report which task was updated and why. Never ask about this. When it is unclear whether the item duplicates an existing task, create the new task and name the possible duplicate in the report. The rule is "Check for an existing task first" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
@@ -92,6 +103,16 @@ Every starter prompt this conversation wrote (a file in some repo's `docs/prompt
 - A prompt that replaces an earlier prompt of the same series moves the task's `starter_prompt` to the new file, so one task holds one current prompt.
 
 The dashboard's Follow-ups tab lists these tasks with the line to paste. The fields and the rule are in "Follow-up sessions" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
+
+### Step 3.7: Carry today's findings into open prompts and tasks
+
+A finding from today is lost when the prompt that starts the next conversation still describes the old situation. Find the open tasks this session's findings affect: the tasks it worked on, the tasks that list them in `follows` or `depends_on`, and any other open task in the index whose description or starter prompt the findings contradict or complete. For each one, without asking:
+
+- Append a dated note to the task file that states the finding and what it changes for the task. Update its title, description, `depends_on` or status when the finding changes them.
+- When the task has a `starter_prompt`, read that prompt and edit it so it is correct again: correct facts, paths and steps that no longer hold, mark steps that are now done, and add the decision or finding the next conversation needs. Keep the prompt short, and do not rewrite parts the findings do not touch. A prompt that needs a different next step altogether gets a new file, and the task's `starter_prompt` moves to it (Step 3.6).
+- Append a `task_updated` line to the repo's `history.jsonl` for each task changed.
+
+Record each change for the report: the task, the prompt when one was edited, and one line on what changed and why.
 
 ### Step 4: Update tracking files
 
@@ -139,11 +160,25 @@ If there are uncommitted changes in the current repo, stage and commit with a cl
 
 Show a brief summary of what was updated, starting with the logged time entry (minutes, session type, title). If the clock check was skipped, include that fact and the reason. List where each new task was placed (Step 4.1), and give one line for each task left in the Finder inbox. Name each existing task that was updated instead of duplicated, and each possible duplicate that was created anyway (Step 3.5).
 
+Then report what the wrap-up did on its own, so Esther can check it without asking:
+
+- **Loose ends** (Step 3.2): one line per item, saying what it was and what happened to it (finished now, became task `<repo>:T0NN`, or left open with the reason). Say "No loose ends found" when the sweep found none.
+- **Updated with today's findings** (Step 3.7): one line per task and prompt changed, with what changed.
+- **Ready to start**: for every task that has a `starter_prompt` and was created or changed in this wrap-up, one or two lines saying what that conversation will do, which task it works on, the model and effort to start with, and what it waits on (or that it can start now). List them in the order to start them. Follow each with a fenced block holding the line to paste:
+
+  ```
+  Read <absolute path of the prompt> and continue from its next step. This conversation works on <repo>:T0NN: set it to in progress when you start and complete it at wrap-up. Act as an orchestrator, and use cheaper subagents for building when tasks are well defined.
+  ```
+
+  Leave out tasks whose `depends_on` names an unfinished task, but mention them in one line as waiting.
+
 ## Rules
 
 - **Only this conversation's clock is in scope.** Sibling sessions' clock files in `.active-clocks/` are owned by their conversations.
 - **Ask only about time, and in automatic mode not even that.** Session type, title and details are derived, not confirmed; the user can correct them afterwards or in the evening reconcile. An automatic wrap takes the clock's own suggestion and says so in the row.
 - **Update instead of duplicating, without asking.** A new item that updates an existing task changes that task; when unsure, create the task and mention the possible duplicate.
 - **No prompt and no leftover without a task.** Step 3.6 links each one to an existing task or a new one, without asking.
+- **No stale prompt.** Step 3.7 brings every open prompt and task that today's findings touch up to date, and the report names each change.
+- **Report what was done unasked.** Loose ends, updated tasks and prompts, and the paste lines all appear in the report, so Esther never has to ask for them.
 - **Placement never asks.** Each new task is placed from its content and the session's context, or left in the Finder inbox when no folder fits with confidence. Folders are never created by the wrap-up.
 - **Session IDs are optional for wrap-up.** A skipped clock check must be reported, but it does not block tracking updates, repo-specific steps, or commits.

@@ -7,7 +7,7 @@ AI-powered development tools that get smarter with every use. Make each unit of 
 | Component | Count |
 |-----------|-------|
 | Agents | 36 |
-| Skills | 45 |
+| Skills | 54 |
 | MCP Servers | 1 |
 
 ## Skills
@@ -43,6 +43,7 @@ The primary entry points for engineering work, invoked as slash commands:
 | `/feature-video` | Record video walkthroughs and add to PR description |
 | `/handoff` | Generate a self-contained starter prompt for a fresh conversation at workflow transition points |
 | `/here-or-there` | Decide whether to continue inline or hand off; auto-routes to /handoff when a fresh conversation will help |
+| `/prompts` | Write a starter prompt for every next conversation, link each to a task, and list per prompt a short description and a line to paste |
 | `/reproduce-bug` | Reproduce bugs using logs and console |
 | `/report-bug-ce` | Report a bug in the command-module plugin |
 | `/resolve-pr-feedback` | Resolve PR review feedback in parallel |
@@ -62,6 +63,7 @@ The primary entry points for engineering work, invoked as slash commands:
 
 - `/wrap-up --session-id my-chat-123` checks that conversation's clock.
 - `/wrap-up --no-clock` skips clock handling and completes the remaining wrap-up steps.
+- `/wrap-up` also sweeps for loose ends, brings open prompts and tasks up to date with the session's findings, and ends its report with a paste line for each prompt that is ready to start.
 - `/wrap-up` first suggests the minutes to log and asks only about that number. The suggestion takes the larger of the live clock and the engaged time in the session transcript, including subagent transcripts. Clocking out, session type, title, details, tracking updates and the commit follow without further questions.
 - With no session ID, `/wrap-up` reports that it skipped the clock check and continues. `/ci` and `/co` require an ID for session clocks; manual time entries do not.
 
