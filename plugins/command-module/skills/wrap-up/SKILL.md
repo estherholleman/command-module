@@ -101,6 +101,7 @@ Every starter prompt this conversation wrote (a file in some repo's `docs/prompt
 - When an open task already is this work (Step 3.5), set its follow-up fields. Otherwise create a task in the repo the work belongs to, with status `todo`, and place it (Step 4.1).
 - The follow-up fields, in the frontmatter and the index entry alike: `starter_prompt` (the prompt's path, absolute or relative to the code repo's root), `start_in` (the absolute folder to open the conversation in, only when it is not the repo's root, for example a worktree), `model` and `effort` (what the next conversation should start with: the prompt's own choice, else `opus` with `high` for orchestration, design or open diagnosis, and `opus` with `medium` for a well-defined build from a written plan), and `follows` (the qualified ref `<repo>:T0NN` of the task the work came out of, usually the task this session worked on). Also set `depends_on` to every unfinished task that must be done before the follow-up can start (`"T0NN"` for the same repo, `"repo:T0NN"` across repos), so the dashboard's order of work shows what to start first.
 - A prompt that replaces an earlier prompt of the same series moves the task's `starter_prompt` to the new file, so one task holds one current prompt.
+- A new task's title, description and done-when rest only on what this session measured or decided. Write an inference as one, with what it rests on, and never let it set the title or the goal. When the session can check it in about ten minutes with tools already at hand, check it now and write the result; otherwise make that check the task's first step, with a stop rule. The rule is "Keep what was measured apart from what was inferred" under "Starter prompts" in the global instructions.
 
 The dashboard's Follow-ups tab lists these tasks with the line to paste. The fields and the rule are in "Follow-up sessions" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
 
@@ -110,6 +111,7 @@ A finding from today is lost when the prompt that starts the next conversation s
 
 - Append a dated note to the task file that states the finding and what it changes for the task. Update its title, description, `depends_on` or status when the finding changes them.
 - When the task has a `starter_prompt`, read that prompt and edit it so it is correct again: correct facts, paths and steps that no longer hold, mark steps that are now done, and add the decision or finding the next conversation needs. Keep the prompt short, and do not rewrite parts the findings do not touch. A prompt that needs a different next step altogether gets a new file, and the task's `starter_prompt` moves to it (Step 3.6).
+- When an edit adds something this session inferred rather than measured, write it in the prompt's "Inferred, not yet checked" section, as the same global rule requires, never as a fact under the prompt's context.
 - Append a `task_updated` line to the repo's `history.jsonl` for each task changed.
 
 Record each change for the report: the task, the prompt when one was edited, and one line on what changed and why.
