@@ -103,6 +103,8 @@ Every starter prompt this conversation wrote (a file in some repo's `docs/prompt
 - A prompt that replaces an earlier prompt of the same series moves the task's `starter_prompt` to the new file, so one task holds one current prompt.
 - A new task's title, description and done-when rest only on what this session measured or decided. Write an inference as one, with what it rests on, and never let it set the title or the goal. When the session can check it in about ten minutes with tools already at hand, check it now and write the result; otherwise make that check the task's first step, with a stop rule. The rule is "Keep what was measured apart from what was inferred" under "Starter prompts" in the global instructions.
 
+A deferred Platform component is a leftover too. When this conversation decided or recorded that a component which should be a Platform block is built, kept or extended inside one app while the block waits, such as Esther approving a plan's departure from the component map, create or update that component's task in `tracking/platform/` with `follows`, `depends_on`, `size` and `esther_time`, place it, and name its ref in the plan's departure line and in the map's candidate entry. A decision not to do something at all leaves no task. The rule is "Deferred Platform components" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
+
 The dashboard's Follow-ups tab lists these tasks with the line to paste. The fields and the rule are in "Follow-up sessions" in `/Users/esther/prog/missioncontrol/docs/tracking-protocol.md`.
 
 ### Step 3.7: Carry today's findings into open prompts and tasks
