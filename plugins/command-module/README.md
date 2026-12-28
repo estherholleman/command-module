@@ -7,7 +7,7 @@ AI-powered development tools that get smarter with every use. Make each unit of 
 | Component | Count |
 |-----------|-------|
 | Agents | 36 |
-| Skills | 54 |
+| Skills | 55 |
 | MCP Servers | 1 |
 
 ## Skills
@@ -105,6 +105,7 @@ For existing v2/v3 automatic wrap-up hooks, install the manual-wrap guard with `
 | `/strategy` | Strategic PM for portfolio review, tension analysis, context curation, and thinking direction |
 | `/whats-next` | Strategic execution advisor that translates concepts and decisions into task recommendations and prompt files |
 | `/audience-research` | Deep, citable research on a customer/audience segment -- channel map, purchase behavior, traceable buyer-voice quote bank, and a confirmation-bias-guarded hypothesis scorecard; harvests into a living audiences doc |
+| `/prospect-research` | Find organisations that could become clients from a brief per business, disprove every claim before it reaches the shortlist, and keep an append-only record that a later run refreshes |
 
 ### Automation & Tools
 
